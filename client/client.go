@@ -308,6 +308,37 @@ func (c *Client) ListMonitors(offset, limit int) (json.RawMessage, error) {
 	return result, err
 }
 
+// MonitorSummary is the subset of a monitor document the quick-start
+// lookup needs. GET /monitors/all returns raw documents keyed by their
+// bson names, which match these json tags.
+type MonitorSummary struct {
+	UUID              string `json:"uuid"`
+	DisplayName       string `json:"display_name"`
+	MonitorType       string `json:"monitor_type"`
+	URL               string `json:"url"`
+	Status            string `json:"status"`
+	Enabled           bool   `json:"enabled"`
+	SSLCertMonitoring bool   `json:"ssl_cert_monitoring"`
+}
+
+// MonitorPage is one page of GET /monitors/all (models.Paginated).
+type MonitorPage struct {
+	Results []MonitorSummary `json:"results"`
+	HasNext bool             `json:"has_next"`
+	Pages   int64            `json:"pages"`
+}
+
+// ListMonitorsPage fetches one page of monitors. The api paginates by
+// page number (1-based) and limit; it ignores offset.
+func (c *Client) ListMonitorsPage(page, limit int) (*MonitorPage, error) {
+	params := url.Values{}
+	params.Set("page", fmt.Sprintf("%d", page))
+	params.Set("limit", fmt.Sprintf("%d", limit))
+	var result MonitorPage
+	err := c.doGet("/monitors/all", params, &result)
+	return &result, err
+}
+
 func (c *Client) GetMonitor(uuid string) (json.RawMessage, error) {
 	var result json.RawMessage
 	err := c.doGet("/monitors/"+uuid, nil, &result)

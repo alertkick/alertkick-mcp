@@ -211,8 +211,8 @@ func TestNoBaselineAcceptToolAndMCPAnnotations(t *testing.T) {
 			found = tool
 		}
 	}
-	if n != 39 {
-		t.Errorf("registered %d tools, want 39 (update README, docs and the webmcp manifest when this changes)", n)
+	if n != 40 {
+		t.Errorf("registered %d tools, want 40 (update README, docs and the webmcp manifest when this changes)", n)
 	}
 	if found == nil {
 		t.Fatal("create_mcp_monitor not registered")

@@ -57,6 +57,7 @@ func RegisterAll(s *mcp.Server, c *client.Client) {
 	RegisterSecurityEventTools(s, c)
 	RegisterMonitorTools(s, c)
 	RegisterMonitorTypeTools(s, c)
+	RegisterQuickStartTools(s, c)
 	RegisterHeartbeatTools(s, c)
 	RegisterIncidentTools(s, c)
 	RegisterChangeTools(s, c)
@@ -69,7 +70,7 @@ func requireWrite(c *client.Client) (*mcp.CallToolResult, any, error) {
 	if c.CanWrite() {
 		return nil, nil, nil
 	}
-	return errorResult("This AlertKick connection was granted read-only access. Reconnect with the write scope to use this tool.")
+	return errorResult(readOnlyMessage)
 }
 
 // annReadOnly builds the annotation block for read-only tools. Directory

@@ -59,7 +59,7 @@ AI Tool (Claude Desktop / Cursor / etc.)
 }
 ```
 
-4. Restart Claude Desktop. You should see 39 AlertKick tools available.
+4. Restart Claude Desktop. You should see 40 AlertKick tools available.
 
 ### Claude Code
 
@@ -129,6 +129,7 @@ Used only when self-hosting the multi-tenant connector (this is what runs mcp.al
 ### Monitors
 | Tool | Description |
 |------|-------------|
+| `quick_start_monitor` | Fastest first step: give a website URL and get an uptime monitor (plus TLS certificate expiry alerts for https). Returns the existing monitor instead of a duplicate |
 | `list_monitors` | List monitors (HTTP, TCP, DNS, SSL, domain, mail, MCP server) |
 | `get_monitor` | Get detailed info for a specific monitor |
 | `list_poller_locations` | List the poller locations monitors can run from (system regions + your own pollers) |
@@ -170,9 +171,14 @@ Used only when self-hosting the multi-tenant connector (this is what runs mcp.al
 | `complete_change` | Complete a change, re-locking servers and triggering FIM verification |
 | `verify_change` | Re-run FIM verification for a completed change |
 
+## First run
+
+The server sends MCP `instructions` on initialize that tell the assistant what AlertKick is, what the tool groups do, and that the fastest first step is `quick_start_monitor` with the user's website URL. On a read-only connection (OAuth grant without the `write` scope) every write tool, including `quick_start_monitor`, returns a "reconnect with write access" message instead of an error, and read tools keep working.
+
 ## Example Prompts
 
 - "List my servers and show any that are offline"
+- "Get me started: monitor https://example.com"
 - "Show me all open alerts"
 - "What security events happened in the last hour?"
 - "Acknowledge alert abc-123"
