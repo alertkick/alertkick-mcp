@@ -129,7 +129,7 @@ Used only when self-hosting the multi-tenant connector (this is what runs mcp.al
 ### Monitors
 | Tool | Description |
 |------|-------------|
-| `quick_start_monitor` | Fastest first step: give a website URL and get an uptime monitor (plus TLS certificate expiry alerts for https). Returns the existing monitor instead of a duplicate |
+| `quick_start_monitor` | Start here: give a website URL and get an uptime monitor, TLS certificate expiry alerts (https) and a domain-expiry monitor for its registrable domain. Existing monitors are returned instead of duplicated; the result includes the first response time, SSL days left and domain expiry date when available, and who alert emails go to |
 | `list_monitors` | List monitors (HTTP, TCP, DNS, SSL, domain, mail, MCP server) |
 | `get_monitor` | Get detailed info for a specific monitor |
 | `list_poller_locations` | List the poller locations monitors can run from (system regions + your own pollers) |
@@ -173,7 +173,7 @@ Used only when self-hosting the multi-tenant connector (this is what runs mcp.al
 
 ## First run
 
-The server sends MCP `instructions` on initialize that tell the assistant what AlertKick is, what the tool groups do, and that the fastest first step is `quick_start_monitor` with the user's website URL. On a read-only connection (OAuth grant without the `write` scope) every write tool, including `quick_start_monitor`, returns a "reconnect with write access" message instead of an error, and read tools keep working.
+The server sends MCP `instructions` on initialize that tell the assistant what AlertKick is, what the tool groups do, and that when the workspace has no monitors it should offer to monitor the user's website and SSL certificate, ask for the URL and call `quick_start_monitor`. On a read-only connection (OAuth grant without the `write` scope) every write tool, including `quick_start_monitor`, returns a "reconnect with write access" message instead of an error, and read tools keep working.
 
 ## Example Prompts
 

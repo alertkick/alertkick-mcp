@@ -339,6 +339,78 @@ func (c *Client) ListMonitorsPage(page, limit int) (*MonitorPage, error) {
 	return &result, err
 }
 
+// MonitorState is the subset of GET /monitors/{uuid} that reports check
+// results: the uptime fields the result handlers write after every check,
+// the TLS fields (written by the in-process checker), and domain_info for
+// "domain" monitors (expiry_date, days_remaining, registrar, ...).
+type MonitorState struct {
+	UUID                 string                 `json:"uuid"`
+	MonitorType          string                 `json:"monitor_type"`
+	Status               string                 `json:"status"`
+	LastCheckedAt        *string                `json:"last_checked_at,omitempty"`
+	LastStatusCode       *int                   `json:"last_status_code,omitempty"`
+	LastResponseTimeMs   *int64                 `json:"last_response_time_ms,omitempty"`
+	LastErrorMessage     string                 `json:"last_error_message,omitempty"`
+	SSLCertExpiryDate    *string                `json:"ssl_cert_expiry_date,omitempty"`
+	SSLCertDaysRemaining *int                   `json:"ssl_cert_days_remaining,omitempty"`
+	DomainInfo           map[string]interface{} `json:"domain_info,omitempty"`
+}
+
+func (c *Client) GetMonitorState(uuid string) (*MonitorState, error) {
+	var result MonitorState
+	err := c.doGet("/monitors/"+url.PathEscape(uuid), nil, &result)
+	return &result, err
+}
+
+// AccountSettings is GET /accounts/settings.
+type AccountSettings struct {
+	DefaultEscalationPolicyUUID string `json:"default_escalation_policy_uuid"`
+	DefaultEscalationPolicyName string `json:"default_escalation_policy_name"`
+}
+
+func (c *Client) GetAccountSettings() (*AccountSettings, error) {
+	var result AccountSettings
+	err := c.doGet("/accounts/settings", nil, &result)
+	return &result, err
+}
+
+// NotificationRecipient, NotificationConfig and EscalationPolicy mirror the
+// parts of models.EscalationTemplate that decide who is emailed.
+type NotificationRecipient struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+	Name  string `json:"name"`
+}
+
+type NotificationConfig struct {
+	Enabled    bool                    `json:"enabled"`
+	Channels   []string                `json:"channels"`
+	Recipients []NotificationRecipient `json:"recipients"`
+}
+
+type EscalationLevel struct {
+	ActionType string                 `json:"action_type"`
+	Disabled   bool                   `json:"disabled"`
+	Deleted    bool                   `json:"deleted"`
+	Entity     map[string]interface{} `json:"entity"`
+}
+
+type EscalationPolicy struct {
+	UUID                 string `json:"uuid"`
+	DisplayName          string `json:"display_name"`
+	Enabled              bool   `json:"enabled"`
+	DefaultNotifications struct {
+		OnTrigger NotificationConfig `json:"on_trigger"`
+	} `json:"default_notifications"`
+	EscalationLevels []EscalationLevel `json:"escalation_levels"`
+}
+
+func (c *Client) GetEscalationPolicy(uuid string) (*EscalationPolicy, error) {
+	var result EscalationPolicy
+	err := c.doGet("/escalationpolicies/"+url.PathEscape(uuid), nil, &result)
+	return &result, err
+}
+
 func (c *Client) GetMonitor(uuid string) (json.RawMessage, error) {
 	var result json.RawMessage
 	err := c.doGet("/monitors/"+uuid, nil, &result)

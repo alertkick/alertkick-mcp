@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"alertkick-mcp/client"
 	"alertkick-mcp/config"
@@ -86,119 +87,305 @@ func monitorsPages(t *testing.T, w http.ResponseWriter, r *http.Request, pages [
 	})
 }
 
-func TestQuickStartCreatesMonitorWithSSL(t *testing.T) {
-	var created map[string]any
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.Method + " " + r.URL.Path {
-		case "GET /api/v1/monitors/all":
-			monitorsPages(t, w, r, [][]map[string]any{{
-				{"uuid": "dns1", "monitor_type": "dns", "url": "example.com"},
-				{"uuid": "other", "monitor_type": "http", "url": "https://other.example.com/"},
-			}})
-		case "POST /api/v1/monitors/create":
-			json.NewDecoder(r.Body).Decode(&created)
-			w.WriteHeader(http.StatusCreated)
-			json.NewEncoder(w).Encode(map[string]any{"uuid": "m1abc", "display_name": "example.com", "label": "M-1", "message": "Monitor created successfully"})
-		default:
-			t.Errorf("unexpected call %s %s", r.Method, r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
+// fakeQuickStartAPI is an in-memory alertkick-api for quick_start_monitor:
+// it serves the monitor list, records creates, answers monitor GETs from
+// states, and serves the account default escalation policy.
+type fakeQuickStartAPI struct {
+	t        *testing.T
+	pages    [][]map[string]any
+	created  []map[string]any
+	states   map[string]map[string]any // monitor uuid -> GET body
+	gets     map[string]int            // monitor uuid -> GET count
+	createFn func(payload map[string]any) (int, any)
+	settings map[string]any
+	policy   map[string]any
+}
+
+func newFakeQuickStartAPI(t *testing.T) *fakeQuickStartAPI {
+	return &fakeQuickStartAPI{
+		t:      t,
+		pages:  [][]map[string]any{{}},
+		states: map[string]map[string]any{},
+		gets:   map[string]int{},
+		settings: map[string]any{
+			"default_escalation_policy_uuid": "pol1",
+			"default_escalation_policy_name": "default",
+		},
+		// What auth_register.go CreateDefaultClientEscalationPolicy writes.
+		policy: map[string]any{
+			"uuid": "pol1", "display_name": "default", "enabled": true,
+			"default_notifications": map[string]any{
+				"on_trigger": map[string]any{"enabled": true, "channels": []string{"email"},
+					"recipients": []map[string]string{{"type": "user", "value": "u1", "name": "Sandeep Sidhu"}}},
+			},
+			"escalation_levels": []map[string]any{{"action_type": "email", "entity": map[string]any{"email": "owner@example.com", "display_name": "Sandeep Sidhu"}}},
+		},
+	}
+}
+
+func (f *fakeQuickStartAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/monitors/all":
+		monitorsPages(f.t, w, r, f.pages)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/monitors/create":
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		if f.createFn != nil {
+			if code, body := f.createFn(p); code != 0 {
+				w.WriteHeader(code)
+				json.NewEncoder(w).Encode(body)
+				return
+			}
 		}
-	})
-	res := callTool(t, api, true, "quick_start_monitor", map[string]any{"url": "Example.com/"})
-	if res.IsError {
-		t.Fatalf("unexpected error: %q", resultText(res))
+		f.created = append(f.created, p)
+		uuid := "new" + strconv.Itoa(len(f.created))
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"uuid": uuid, "display_name": p["display_name"], "message": "Monitor created successfully"})
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/monitors/"):
+		uuid := strings.TrimPrefix(r.URL.Path, "/api/v1/monitors/")
+		f.gets[uuid]++
+		st, ok := f.states[uuid]
+		if !ok {
+			st = map[string]any{"uuid": uuid, "status": "pending"}
+		}
+		json.NewEncoder(w).Encode(st)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/accounts/settings":
+		json.NewEncoder(w).Encode(f.settings)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/escalationpolicies/pol1":
+		json.NewEncoder(w).Encode(f.policy)
+	default:
+		f.t.Errorf("unexpected call %s %s", r.Method, r.URL.String())
+		w.WriteHeader(http.StatusNotFound)
 	}
-	if created == nil {
-		t.Fatal("monitor was not created")
-	}
-	want := map[string]any{
-		"url": "https://example.com", "monitor_type": "http", "http_method": "GET", "display_name": "example.com",
-		"ssl_cert_monitoring": true, "ssl_cert_expiry_alert_days": float64(14), "check_interval_seconds": float64(300),
-		"failure_threshold": float64(3), "expected_status_code": float64(200),
-	}
-	for k, v := range want {
-		if created[k] != v {
-			t.Errorf("payload[%s] = %v, want %v", k, created[k], v)
+}
+
+func (f *fakeQuickStartAPI) createdOfType(typ string) map[string]any {
+	for _, p := range f.created {
+		if p["monitor_type"] == typ {
+			return p
 		}
 	}
-	got := resultText(res)
-	for _, s := range []string{"Created an uptime monitor for https://example.com", "id m1abc", "TLS certificate: alerts 14 days", "https://acme.alertkick.test/monitors/m1abc"} {
+	return nil
+}
+
+// fastQuickStartWait shrinks the first-result wait for tests.
+func fastQuickStartWait(t *testing.T, budget time.Duration) {
+	t.Helper()
+	oldB, oldP := quickStartWaitBudget, quickStartPollEvery
+	quickStartWaitBudget, quickStartPollEvery = budget, 5*time.Millisecond
+	t.Cleanup(func() { quickStartWaitBudget, quickStartPollEvery = oldB, oldP })
+}
+
+func wantAll(t *testing.T, got string, wants ...string) {
+	t.Helper()
+	for _, s := range wants {
 		if !strings.Contains(got, s) {
 			t.Errorf("result lacks %q:\n%s", s, got)
 		}
 	}
 }
 
-func TestQuickStartReturnsExistingMonitor(t *testing.T) {
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/monitors/all" {
-			monitorsPages(t, w, r, [][]map[string]any{
-				{{"uuid": "a1", "monitor_type": "http", "url": "https://example.com/blog"}},
-				{{"uuid": "exist1", "display_name": "Main site", "monitor_type": "http", "url": "http://EXAMPLE.com/", "status": "up", "ssl_cert_monitoring": false}},
-			})
-			return
+func TestRegistrableDomainOf(t *testing.T) {
+	cases := map[string]string{
+		"https://www.example.com/x":   "example.com",
+		"https://shop.example.co.uk":  "example.co.uk",
+		"example.com":                 "example.com",
+		"WWW.Example.COM.":            "example.com",
+		"https://93.184.216.34/":      "",
+		"https://app.alertkick.com/a": "alertkick.com",
+	}
+	for in, want := range cases {
+		if got := registrableDomainOf(in); got != want {
+			t.Errorf("registrableDomainOf(%q) = %q, want %q", in, got, want)
 		}
-		t.Errorf("must not create when a monitor exists: %s %s", r.Method, r.URL.Path)
-		w.WriteHeader(http.StatusInternalServerError)
+	}
+}
+
+func TestQuickStartCreatesUptimeSSLAndDomainAndReportsFirstResults(t *testing.T) {
+	fastQuickStartWait(t, 2*time.Second)
+	f := newFakeQuickStartAPI(t)
+	f.pages = [][]map[string]any{{
+		{"uuid": "dns1", "monitor_type": "dns", "url": "example.com"},
+		{"uuid": "other", "monitor_type": "http", "url": "https://other.example.org/"},
+	}}
+	// First results become visible on the second poll.
+	f.states["new1"] = map[string]any{"uuid": "new1", "status": "pending"}
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/monitors/new1" && f.gets["new1"] >= 1 {
+			f.states["new1"] = map[string]any{
+				"uuid": "new1", "status": "up", "last_checked_at": "2026-11-27T19:50:00Z",
+				"last_status_code": 200, "last_response_time_ms": 182,
+				"ssl_cert_days_remaining": 63, "ssl_cert_expiry_date": "2027-01-29T12:00:00Z",
+			}
+		}
+		if r.URL.Path == "/api/v1/monitors/new2" {
+			f.states["new2"] = map[string]any{
+				"uuid": "new2", "status": "up", "last_checked_at": "2026-11-27T19:50:02Z",
+				"domain_info": map[string]any{"domain": "example.com", "expiry_date": "2027-08-14T04:00:00Z", "days_remaining": 260},
+			}
+		}
+		f.ServeHTTP(w, r)
 	})
-	res := callTool(t, api, true, "quick_start_monitor", map[string]any{"url": "https://example.com"})
+	res := callTool(t, api, true, "quick_start_monitor", map[string]any{"url": "www.Example.com/"})
+	got := resultText(res)
+	if res.IsError {
+		t.Fatalf("unexpected error: %q", got)
+	}
+	if len(f.created) != 2 {
+		t.Fatalf("created %d monitors, want 2 (uptime+SSL, domain): %v", len(f.created), f.created)
+	}
+	site := f.createdOfType("http")
+	for k, v := range map[string]any{
+		"url": "https://www.example.com", "http_method": "GET", "display_name": "www.example.com",
+		"ssl_cert_monitoring": true, "ssl_cert_expiry_alert_days": float64(14), "check_interval_seconds": float64(300),
+		"failure_threshold": float64(3), "expected_status_code": float64(200),
+	} {
+		if site[k] != v {
+			t.Errorf("uptime payload[%s] = %v, want %v", k, site[k], v)
+		}
+	}
+	if _, ok := site["escalation_policy_uuid"]; ok {
+		t.Errorf("must leave escalation_policy_uuid unset so the api applies the account default")
+	}
+	dom := f.createdOfType("domain")
+	for k, v := range map[string]any{"url": "example.com", "domain_expiry_alert_days": float64(30), "check_interval_seconds": float64(86400)} {
+		if dom[k] != v {
+			t.Errorf("domain payload[%s] = %v, want %v", k, dom[k], v)
+		}
+	}
+	wantAll(t, got,
+		"AlertKick is now watching https://www.example.com",
+		"Website uptime: www.example.com (id new1), created",
+		"SSL certificate: checked on the uptime monitor; alerts 14 days",
+		"Domain expiry: example.com domain expiry (id new2), created",
+		"Response time: 182 ms (HTTP 200, up)",
+		"SSL certificate: 63 days left (expires 2027-01-29)",
+		"Domain expiry: 2027-08-14 (260 days left)",
+		"Alert emails: Sandeep Sidhu (their account email), owner@example.com (escalation), via the default escalation policy \"default\"",
+		"https://acme.alertkick.test/monitors/new1",
+		"https://acme.alertkick.test/monitors/new2",
+	)
+	if strings.Contains(got, "not reported yet") {
+		t.Errorf("all results were available; nothing should be pending:\n%s", got)
+	}
+}
+
+func TestQuickStartWithoutFirstResultsSaysPendingAndInventsNothing(t *testing.T) {
+	fastQuickStartWait(t, 50*time.Millisecond)
+	f := newFakeQuickStartAPI(t)
+	res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "example.com"})
+	got := resultText(res)
+	if res.IsError {
+		t.Fatalf("unexpected error: %q", got)
+	}
+	wantAll(t, got,
+		"Response time: first check not reported yet",
+		"SSL certificate: days left not reported yet",
+		"Domain expiry: not reported yet",
+		"usually within a few minutes",
+	)
+	if strings.Contains(got, " ms") || strings.Contains(got, "days left)") {
+		t.Errorf("result must not contain values the api did not report:\n%s", got)
+	}
+	if f.gets["new1"] < 2 {
+		t.Errorf("expected the tool to poll for the first result, got %d GETs", f.gets["new1"])
+	}
+}
+
+func TestQuickStartReturnsExistingMonitorsWithoutDuplicating(t *testing.T) {
+	fastQuickStartWait(t, time.Second)
+	f := newFakeQuickStartAPI(t)
+	f.pages = [][]map[string]any{
+		{{"uuid": "a1", "monitor_type": "http", "url": "https://example.com/blog"}},
+		{
+			{"uuid": "exist1", "display_name": "Main site", "monitor_type": "http", "url": "http://EXAMPLE.com/", "status": "up"},
+			{"uuid": "dom1", "display_name": "example.com", "monitor_type": "domain", "url": "example.com"},
+		},
+	}
+	f.states["exist1"] = map[string]any{"uuid": "exist1", "status": "up", "last_checked_at": "2026-11-27T19:00:00Z", "last_status_code": 200, "last_response_time_ms": 95}
+	f.states["dom1"] = map[string]any{"uuid": "dom1", "domain_info": map[string]any{"expiry_date": "2027-03-01T00:00:00Z", "days_remaining": 94}}
+	f.createFn = func(p map[string]any) (int, any) {
+		t.Errorf("must not create when monitors exist: %v", p)
+		return http.StatusInternalServerError, map[string]string{}
+	}
+	res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "https://example.com"})
+	got := resultText(res)
+	if res.IsError {
+		t.Fatalf("unexpected error: %q", got)
+	}
+	wantAll(t, got, "already monitored", "Main site (id exist1), already existed", "example.com (id dom1), already existed",
+		"Response time: 95 ms", "Domain expiry: 2027-03-01 (94 days left)", "https://acme.alertkick.test/monitors/exist1")
+}
+
+func TestQuickStartCreatesOnlyTheMissingDomainMonitor(t *testing.T) {
+	fastQuickStartWait(t, 20*time.Millisecond)
+	f := newFakeQuickStartAPI(t)
+	f.pages = [][]map[string]any{{{"uuid": "exist1", "monitor_type": "http", "url": "https://www.example.com"}}}
+	res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "https://www.example.com"})
 	if res.IsError {
 		t.Fatalf("unexpected error: %q", resultText(res))
 	}
-	got := resultText(res)
-	for _, s := range []string{"already monitored", "Main site (id exist1)", "Status: up", "https://acme.alertkick.test/monitors/exist1"} {
-		if !strings.Contains(got, s) {
-			t.Errorf("result lacks %q:\n%s", s, got)
-		}
+	if len(f.created) != 1 || f.createdOfType("domain") == nil || f.createdOfType("domain")["url"] != "example.com" {
+		t.Fatalf("want exactly one domain monitor for example.com, got %v", f.created)
 	}
+}
+
+func TestQuickStartSkipsDomainMonitorForIPAddress(t *testing.T) {
+	fastQuickStartWait(t, 20*time.Millisecond)
+	f := newFakeQuickStartAPI(t)
+	res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "https://93.184.216.34"})
+	if res.IsError {
+		t.Fatalf("unexpected error: %q", resultText(res))
+	}
+	if len(f.created) != 1 || f.createdOfType("domain") != nil {
+		t.Fatalf("an IP has no domain to watch, got %v", f.created)
+	}
+	wantAll(t, resultText(res), "Domain expiry: skipped")
+}
+
+func TestQuickStartReportsMissingDefaultPolicy(t *testing.T) {
+	fastQuickStartWait(t, 20*time.Millisecond)
+	f := newFakeQuickStartAPI(t)
+	f.settings = map[string]any{"default_escalation_policy_uuid": ""}
+	res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "example.com"})
+	wantAll(t, resultText(res), "no default escalation policy", "will not notify anyone")
 }
 
 func TestQuickStartReadOnlyGrantExplainsWithoutCreating(t *testing.T) {
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/monitors/all" {
-			monitorsPages(t, w, r, [][]map[string]any{{}})
-			return
-		}
-		t.Errorf("read-only grant must not attempt a write: %s %s", r.Method, r.URL.Path)
-	})
-	res := callTool(t, api, false, "quick_start_monitor", map[string]any{"url": "example.com"})
-	if !res.IsError {
-		t.Fatalf("expected tool error, got %q", resultText(res))
+	f := newFakeQuickStartAPI(t)
+	f.createFn = func(p map[string]any) (int, any) {
+		t.Errorf("read-only grant must not attempt a write: %v", p)
+		return http.StatusForbidden, map[string]string{}
 	}
+	res := callTool(t, f, false, "quick_start_monitor", map[string]any{"url": "example.com"})
 	got := resultText(res)
-	for _, s := range []string{"read-only", "Reconnect AlertKick with write access", "https://example.com is not monitored yet"} {
-		if !strings.Contains(got, s) {
-			t.Errorf("message lacks %q: %q", s, got)
-		}
+	if !res.IsError {
+		t.Fatalf("expected tool error, got %q", got)
 	}
+	wantAll(t, got, "read-only", "Reconnect AlertKick with write access", "https://example.com is not fully monitored yet")
 }
 
-func TestQuickStartReadOnlyGrantStillReturnsExistingMonitor(t *testing.T) {
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		monitorsPages(t, w, r, [][]map[string]any{{{"uuid": "e9", "monitor_type": "http", "url": "https://example.com"}}})
-	})
-	res := callTool(t, api, false, "quick_start_monitor", map[string]any{"url": "example.com"})
+func TestQuickStartReadOnlyGrantStillReturnsExistingMonitors(t *testing.T) {
+	fastQuickStartWait(t, 20*time.Millisecond)
+	f := newFakeQuickStartAPI(t)
+	f.pages = [][]map[string]any{{
+		{"uuid": "e9", "monitor_type": "http", "url": "https://example.com"},
+		{"uuid": "d9", "monitor_type": "domain", "url": "example.com"},
+	}}
+	res := callTool(t, f, false, "quick_start_monitor", map[string]any{"url": "example.com"})
 	if res.IsError || !strings.Contains(resultText(res), "already monitored") {
-		t.Fatalf("read-only lookup should still report the existing monitor: %q", resultText(res))
+		t.Fatalf("read-only lookup should still report the existing monitors: %q", resultText(res))
 	}
 }
 
 func TestQuickStartAPIForbiddenIsReportedAsReadOnly(t *testing.T) {
-	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			monitorsPages(t, w, r, [][]map[string]any{{}})
-			return
-		}
+	f := newFakeQuickStartAPI(t)
+	f.createFn = func(map[string]any) (int, any) {
 		// What middlewares.EnforceMCPWriteScope answers.
-		w.WriteHeader(http.StatusForbidden)
-		json.NewEncoder(w).Encode(map[string]string{"code": "403", "error": "Forbidden", "message": "This MCP connection was granted read-only access"})
-	})
-	res := callTool(t, api, true, "quick_start_monitor", map[string]any{"url": "example.com"})
+		return http.StatusForbidden, map[string]string{"code": "403", "error": "Forbidden", "message": "This MCP connection was granted read-only access"}
+	}
+	res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "example.com"})
 	got := resultText(res)
 	if !res.IsError || !strings.Contains(got, "read-only") || !strings.Contains(got, "Reconnect AlertKick with write access") {
 		t.Fatalf("expected read-only message, got %q", got)
@@ -208,38 +395,48 @@ func TestQuickStartAPIForbiddenIsReportedAsReadOnly(t *testing.T) {
 	}
 }
 
+func planLimitBody(code string) map[string]any {
+	return map[string]any{
+		"error":       code,
+		"upgrade_url": "https://acme.alertkick.com/admin/plans",
+		"message":     "Limit reached. Your plan allows 3. Please upgrade to add more.",
+		"usage":       map[string]any{"current": 3, "limit": 3, "limit_reached": true, "unlimited": false},
+	}
+}
+
 func TestQuickStartPlanLimit402ShowsUpgradeURL(t *testing.T) {
 	for _, code := range []string{"alert_service_limit_reached", "monitor_limit_reached"} {
 		t.Run(code, func(t *testing.T) {
-			api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				if r.Method == http.MethodGet {
-					monitorsPages(t, w, r, [][]map[string]any{{}})
-					return
-				}
-				w.WriteHeader(http.StatusPaymentRequired)
-				json.NewEncoder(w).Encode(map[string]any{
-					"error":       code,
-					"upgrade_url": "https://acme.alertkick.com/admin/plans",
-					"message":     "Limit reached. Your plan allows 3. Please upgrade to add more.",
-					"usage":       map[string]any{"current": 3, "limit": 3, "limit_reached": true, "unlimited": false},
-				})
-			})
-			res := callTool(t, api, true, "quick_start_monitor", map[string]any{"url": "example.com"})
+			f := newFakeQuickStartAPI(t)
+			f.createFn = func(map[string]any) (int, any) { return http.StatusPaymentRequired, planLimitBody(code) }
+			res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "example.com"})
 			got := resultText(res)
 			if !res.IsError {
 				t.Fatalf("expected tool error, got %q", got)
 			}
-			for _, s := range []string{"Not created", "allows 3", "https://acme.alertkick.com/admin/plans"} {
-				if !strings.Contains(got, s) {
-					t.Errorf("message lacks %q: %q", s, got)
-				}
-			}
+			wantAll(t, got, "Not created", "allows 3", "https://acme.alertkick.com/admin/plans")
 			if strings.Contains(got, "API returned status 402") {
 				t.Errorf("raw 402 leaked: %q", got)
 			}
 		})
 	}
+}
+
+func TestQuickStartDomainPlanLimitKeepsUptimeMonitor(t *testing.T) {
+	fastQuickStartWait(t, 20*time.Millisecond)
+	f := newFakeQuickStartAPI(t)
+	f.createFn = func(p map[string]any) (int, any) {
+		if p["monitor_type"] == "domain" {
+			return http.StatusPaymentRequired, planLimitBody("monitor_limit_reached")
+		}
+		return 0, nil
+	}
+	res := callTool(t, f, true, "quick_start_monitor", map[string]any{"url": "example.com"})
+	got := resultText(res)
+	if res.IsError {
+		t.Fatalf("uptime monitor was created; the call should succeed with a note: %q", got)
+	}
+	wantAll(t, got, "Website uptime: example.com (id new1), created", "Domain expiry for example.com: not created", "https://acme.alertkick.com/admin/plans")
 }
 
 func TestQuickStartRejectsBadURLBeforeCallingAPI(t *testing.T) {

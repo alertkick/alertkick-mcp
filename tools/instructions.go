@@ -7,7 +7,7 @@ package tools
 // client pays for it in context on every conversation.
 const ServerInstructions = `AlertKick is an all-in-one monitoring platform: website and API uptime, TLS certificate and domain expiry, DNS, TCP, mail posture and MCP-server monitors, cron-job heartbeats, Linux server agents with eBPF security detection, alerts, incidents, on-call escalation and change windows. This connection is scoped to one AlertKick workspace.
 
-Fastest first step: if the user has no monitors yet or asks to get started, ask for their website URL and call quick_start_monitor with it. It creates an uptime monitor (plus TLS certificate expiry alerts for https), returns the existing monitor instead of a duplicate if the site is already watched, and gives a link to view it in AlertKick.
+First run: when the workspace has 0 monitors (list_monitors returns none, typically right after AlertKick is connected), proactively offer to monitor the user's website and its SSL certificate and ask for the website URL. Then call quick_start_monitor with that URL. That single call creates an uptime monitor, TLS/SSL certificate expiry alerts and a domain-expiry monitor, returns existing monitors instead of duplicating them, and reports the first response time, SSL days left and domain expiry date when available, who alert emails go to, and links to view them in AlertKick. Relay those results plainly.
 
 Tools:
 - Monitors: list_monitors, get_monitor, quick_start_monitor, create_https_monitor and the other create_*_monitor tools, pause_monitor, resume_monitor, delete_monitor.
