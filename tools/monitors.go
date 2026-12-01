@@ -49,6 +49,9 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 		}
 		// Strip untrusted MCP tool text; see monitor_mcp_output.go.
 		data = sanitizeMonitorOutput(data, true)
+		if in.Offset <= 0 && monitorListIsEmpty(data) {
+			return textResult(string(data) + emptyWorkspaceNudge)
+		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
 

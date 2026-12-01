@@ -173,7 +173,13 @@ Used only when self-hosting the multi-tenant connector (this is what runs mcp.al
 
 ## First run
 
-The server sends MCP `instructions` on initialize that tell the assistant what AlertKick is, what the tool groups do, and that when the workspace has no monitors it should offer to monitor the user's website and SSL certificate, ask for the URL and call `quick_start_monitor`. On a read-only connection (OAuth grant without the `write` scope) every write tool, including `quick_start_monitor`, returns a "reconnect with write access" message instead of an error, and read tools keep working.
+Connecting a client and listing tools is not the same as using them: until now every new connection stopped after `initialize` and `tools/list`. So the server does three things to get a first call made:
+
+- **Instructions.** `initialize` returns `instructions` that tell the assistant, in its first reply to a greeting or an open question, to check `list_monitors` and, for an empty workspace, offer to monitor the user's website and SSL certificate and ask for the URL, then call `quick_start_monitor`. An empty `list_monitors` result repeats the nudge.
+- **Prompts.** `monitor_my_website` (argument `url`), `whats_happening` and `monitor_my_cron_job` (argument `job`) are listed as MCP prompts, so clients such as Claude show them as one-click starting points. They are plain text and work on a read-only connection.
+- **Read-only grants.** On a read-only connection (OAuth grant without the `write` scope) every write tool, including `quick_start_monitor`, returns a "reconnect with write access" message instead of an error, and read tools keep working.
+
+`quick_start_monitor` is not in the WebMCP manifest (`cmd/webmcp-manifest`): it makes several API requests per call, and WebMCP adapters are one request each.
 
 ## Example Prompts
 

@@ -201,3 +201,47 @@ func TestServerCard(t *testing.T) {
 			len(got), len(supportedProtocolVersions))
 	}
 }
+
+// Production v0.3.0 answered initialize with no instructions at all, and 19
+// of 19 connector signups stopped after initialize and tools/list. Pin that
+// the hosted endpoint sends the first-run instructions and advertises
+// prompts, over the real streamable-HTTP transport.
+func TestInitializeOverHTTPCarriesFirstRunInstructionsAndPrompts(t *testing.T) {
+	s := testServer()
+	h := s.requireAuth(s.streamableHandler())
+	body := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}`)
+	req := httptest.NewRequest("POST", "/mcp", body)
+	req.Header.Set("Authorization", "Bearer "+mintTestToken(t, testKey, validClaims()))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("initialize status = %d: %s", rec.Code, rec.Body.String())
+	}
+	raw := rec.Body.String()
+	// The response is JSON or a single SSE "data:" event.
+	if i := strings.Index(raw, "data:"); i >= 0 {
+		raw = strings.TrimSpace(raw[i+len("data:"):])
+		if j := strings.Index(raw, "\n"); j >= 0 {
+			raw = raw[:j]
+		}
+	}
+	var resp struct {
+		Result struct {
+			Instructions string                     `json:"instructions"`
+			Capabilities map[string]json.RawMessage `json:"capabilities"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+		t.Fatalf("decode %q: %v", raw, err)
+	}
+	if !strings.Contains(resp.Result.Instructions, "quick_start_monitor") || !strings.Contains(resp.Result.Instructions, "FIRST RUN") {
+		t.Errorf("initialize instructions missing first-run guidance: %q", resp.Result.Instructions)
+	}
+	for _, c := range []string{"tools", "prompts"} {
+		if _, ok := resp.Result.Capabilities[c]; !ok {
+			t.Errorf("capability %q not advertised: %v", c, resp.Result.Capabilities)
+		}
+	}
+}
