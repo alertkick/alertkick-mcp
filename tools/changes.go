@@ -93,7 +93,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateChange(in.Title, in.Description, in.WindowStart, in.WindowEnd, in.HostUUIDs)
 		if err != nil {
-			return errorResult("Failed to create change: " + err.Error())
+			return writeFailure(c, "Failed to create change", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/change/show/"))
 	})
@@ -111,7 +111,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.ApproveChange(in.UUID)
 		if err != nil {
-			return errorResult("Failed to approve change: " + err.Error())
+			return writeFailure(c, "Failed to approve change", err)
 		}
 		return textResult(string(data))
 	})
@@ -129,7 +129,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.StartChange(in.UUID)
 		if err != nil {
-			return errorResult("Failed to start change: " + err.Error())
+			return writeFailure(c, "Failed to start change", err)
 		}
 		return textResult(string(data))
 	})
@@ -147,7 +147,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CompleteChange(in.UUID)
 		if err != nil {
-			return errorResult("Failed to complete change: " + err.Error())
+			return writeFailure(c, "Failed to complete change", err)
 		}
 		return textResult(string(data))
 	})
@@ -165,7 +165,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.VerifyChange(in.UUID)
 		if err != nil {
-			return errorResult("Failed to verify change: " + err.Error())
+			return writeFailure(c, "Failed to verify change", err)
 		}
 		return textResult(string(data))
 	})

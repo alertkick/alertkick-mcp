@@ -121,7 +121,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateMonitor(payload)
 		if err != nil {
-			return errorResult("Failed to create monitor: " + err.Error())
+			return writeFailure(c, "Failed to create monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -159,7 +159,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateMonitor(payload)
 		if err != nil {
-			return errorResult("Failed to create DNS monitor: " + err.Error())
+			return writeFailure(c, "Failed to create DNS monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -192,7 +192,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateMonitor(payload)
 		if err != nil {
-			return errorResult("Failed to create domain-expiry monitor: " + err.Error())
+			return writeFailure(c, "Failed to create domain-expiry monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -227,7 +227,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateMonitor(payload)
 		if err != nil {
-			return errorResult("Failed to create TCP monitor: " + err.Error())
+			return writeFailure(c, "Failed to create TCP monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -265,7 +265,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateMonitor(payload)
 		if err != nil {
-			return errorResult("Failed to create mail monitor: " + err.Error())
+			return writeFailure(c, "Failed to create mail monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -355,7 +355,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateMonitor(payload)
 		if err != nil {
-			return errorResult("Failed to create MCP server monitor: " + err.Error())
+			return writeFailure(c, "Failed to create MCP server monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})

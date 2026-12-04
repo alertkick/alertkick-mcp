@@ -55,7 +55,7 @@ func RegisterServerTools(s *mcp.Server, c *client.Client) {
 			if msg, ok := planLimitMessage(c, err, "servers"); ok {
 				return errorResult(msg)
 			}
-			return errorResult("Failed to add server: " + err.Error())
+			return writeFailure(c, "Failed to add server", err)
 		}
 		var host struct {
 			UUID    string `json:"uuid"`

@@ -43,6 +43,17 @@ type manifest struct {
 	Tools     []manifestTool `json:"tools"`
 }
 
+// serverOnlyTools are registered on the hosted/stdio MCP server but kept
+// out of the WebMCP manifest. WebMCP adapters are one tool = one api
+// request (alertkick-webmcp src/adapters.js), and these tools orchestrate
+// several requests (duplicate lookup, up to three creates, polling for the
+// first check, reading the alert routing), so a faithful adapter does not
+// exist. Browser agents use create_https_monitor and
+// create_domain_expiry_monitor instead.
+var serverOnlyTools = map[string]bool{
+	"quick_start_monitor": true,
+}
+
 func main() {
 	ctx := context.Background()
 
@@ -69,6 +80,9 @@ func main() {
 	for t, err := range cs.Tools(ctx, nil) {
 		if err != nil {
 			fail(err)
+		}
+		if serverOnlyTools[t.Name] {
+			continue
 		}
 		schema, err := json.Marshal(t.InputSchema)
 		if err != nil {

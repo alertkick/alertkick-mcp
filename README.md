@@ -59,7 +59,7 @@ AI Tool (Claude Desktop / Cursor / etc.)
 }
 ```
 
-4. Restart Claude Desktop. You should see 39 AlertKick tools available.
+4. Restart Claude Desktop. You should see 40 AlertKick tools available.
 
 ### Claude Code
 
@@ -129,6 +129,7 @@ Used only when self-hosting the multi-tenant connector (this is what runs mcp.al
 ### Monitors
 | Tool | Description |
 |------|-------------|
+| `quick_start_monitor` | Start here: give a website URL and get an uptime monitor, TLS certificate expiry alerts (https) and a domain-expiry monitor for its registrable domain. Existing monitors are returned instead of duplicated; the result includes the first response time, SSL days left and domain expiry date when available, and who alert emails go to |
 | `list_monitors` | List monitors (HTTP, TCP, DNS, SSL, domain, mail, MCP server) |
 | `get_monitor` | Get detailed info for a specific monitor |
 | `list_poller_locations` | List the poller locations monitors can run from (system regions + your own pollers) |
@@ -170,9 +171,20 @@ Used only when self-hosting the multi-tenant connector (this is what runs mcp.al
 | `complete_change` | Complete a change, re-locking servers and triggering FIM verification |
 | `verify_change` | Re-run FIM verification for a completed change |
 
+## First run
+
+Connecting a client and listing tools is not the same as using them: until now every new connection stopped after `initialize` and `tools/list`. So the server does three things to get a first call made:
+
+- **Instructions.** `initialize` returns `instructions` that tell the assistant, in its first reply to a greeting or an open question, to check `list_monitors` and, for an empty workspace, offer to monitor the user's website and SSL certificate and ask for the URL, then call `quick_start_monitor`. An empty `list_monitors` result repeats the nudge.
+- **Prompts.** `monitor_my_website` (argument `url`), `whats_happening` and `monitor_my_cron_job` (argument `job`) are listed as MCP prompts, so clients such as Claude show them as one-click starting points. They are plain text and work on a read-only connection.
+- **Read-only grants.** On a read-only connection (OAuth grant without the `write` scope) every write tool, including `quick_start_monitor`, returns a "reconnect with write access" message instead of an error, and read tools keep working.
+
+`quick_start_monitor` is not in the WebMCP manifest (`cmd/webmcp-manifest`): it makes several API requests per call, and WebMCP adapters are one request each.
+
 ## Example Prompts
 
 - "List my servers and show any that are offline"
+- "Get me started: monitor https://example.com"
 - "Show me all open alerts"
 - "What security events happened in the last hour?"
 - "Acknowledge alert abc-123"

@@ -73,7 +73,7 @@ func RegisterHeartbeatTools(s *mcp.Server, c *client.Client) {
 		}
 		autoPing, err := c.AutoPingHeartbeat(in.Slug, in.IntervalSeconds, in.GraceSeconds, in.Name)
 		if err != nil {
-			return errorResult("Failed to create heartbeat: " + err.Error())
+			return writeFailure(c, "Failed to create heartbeat", err)
 		}
 
 		data, err := c.GetHeartbeat(autoPing.UUID)
@@ -118,7 +118,7 @@ Or ping by slug with the account API key (also creates the heartbeat if missing)
 		}
 		data, err := c.EnableHeartbeat(in.UUID)
 		if err != nil {
-			return errorResult("Failed to enable heartbeat: " + err.Error())
+			return writeFailure(c, "Failed to enable heartbeat", err)
 		}
 		return textResult(string(data))
 	})
@@ -136,7 +136,7 @@ Or ping by slug with the account API key (also creates the heartbeat if missing)
 		}
 		data, err := c.DisableHeartbeat(in.UUID)
 		if err != nil {
-			return errorResult("Failed to disable heartbeat: " + err.Error())
+			return writeFailure(c, "Failed to disable heartbeat", err)
 		}
 		return textResult(string(data))
 	})
@@ -154,7 +154,7 @@ Or ping by slug with the account API key (also creates the heartbeat if missing)
 		}
 		data, err := c.DeleteHeartbeat(in.UUID)
 		if err != nil {
-			return errorResult("Failed to delete heartbeat: " + err.Error())
+			return writeFailure(c, "Failed to delete heartbeat", err)
 		}
 		return textResult(string(data))
 	})

@@ -72,7 +72,7 @@ func main() {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "alertkick-mcp",
 		Version: version,
-	}, nil)
+	}, &mcp.ServerOptions{Instructions: tools.ServerInstructions})
 
 	tools.RegisterAll(server, apiClient)
 

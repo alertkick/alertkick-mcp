@@ -67,7 +67,7 @@ func RegisterAlertTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.AcknowledgeAlerts([]string{in.UUID})
 		if err != nil {
-			return errorResult("Failed to acknowledge alert: " + err.Error())
+			return writeFailure(c, "Failed to acknowledge alert", err)
 		}
 		return textResult(string(data))
 	})
@@ -85,7 +85,7 @@ func RegisterAlertTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.ResolveAlerts([]string{in.UUID})
 		if err != nil {
-			return errorResult("Failed to resolve alert: " + err.Error())
+			return writeFailure(c, "Failed to resolve alert", err)
 		}
 		return textResult(string(data))
 	})

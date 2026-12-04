@@ -57,9 +57,11 @@ func RegisterAll(s *mcp.Server, c *client.Client) {
 	RegisterSecurityEventTools(s, c)
 	RegisterMonitorTools(s, c)
 	RegisterMonitorTypeTools(s, c)
+	RegisterQuickStartTools(s, c)
 	RegisterHeartbeatTools(s, c)
 	RegisterIncidentTools(s, c)
 	RegisterChangeTools(s, c)
+	RegisterPrompts(s)
 }
 
 // requireWrite returns a tool error result when the connection is
@@ -69,7 +71,7 @@ func requireWrite(c *client.Client) (*mcp.CallToolResult, any, error) {
 	if c.CanWrite() {
 		return nil, nil, nil
 	}
-	return errorResult("This AlertKick connection was granted read-only access. Reconnect with the write scope to use this tool.")
+	return errorResult(readOnlyMessage)
 }
 
 // annReadOnly builds the annotation block for read-only tools. Directory
@@ -111,4 +113,30 @@ func uiLinkLine(c *client.Client, data []byte, pathPrefix string) string {
 		return ""
 	}
 	return fmt.Sprintf("\n\nView it in AlertKick: %s%s%s", c.PublicUIBaseURL(), pathPrefix, resp.UUID)
+}
+
+// monitorListIsEmpty reports whether a GET /monitors/all page holds no
+// monitors at all: a "results" key that is null or an empty array, and no
+// positive "total". Anything unparseable counts as not empty, so the nudge
+// never appears on a response we do not understand.
+func monitorListIsEmpty(data []byte) bool {
+	var page struct {
+		Results *[]json.RawMessage `json:"results"`
+		Total   int64              `json:"total"`
+	}
+	if err := json.Unmarshal(data, &page); err != nil {
+		return false
+	}
+	if page.Total > 0 {
+		return false
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return false
+	}
+	r, ok := raw["results"]
+	if !ok {
+		return false
+	}
+	return string(r) == "null" || (page.Results != nil && len(*page.Results) == 0)
 }

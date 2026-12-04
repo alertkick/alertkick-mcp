@@ -49,6 +49,9 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 		}
 		// Strip untrusted MCP tool text; see monitor_mcp_output.go.
 		data = sanitizeMonitorOutput(data, true)
+		if in.Offset <= 0 && monitorListIsEmpty(data) {
+			return textResult(string(data) + emptyWorkspaceNudge)
+		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
 
@@ -149,7 +152,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.CreateMonitor(payload)
 		if err != nil {
-			return errorResult("Failed to create monitor: " + err.Error())
+			return writeFailure(c, "Failed to create monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -167,7 +170,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.PauseMonitor(in.UUID)
 		if err != nil {
-			return errorResult("Failed to pause monitor: " + err.Error())
+			return writeFailure(c, "Failed to pause monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -185,7 +188,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.ResumeMonitor(in.UUID)
 		if err != nil {
-			return errorResult("Failed to resume monitor: " + err.Error())
+			return writeFailure(c, "Failed to resume monitor", err)
 		}
 		return textResult(string(data) + uiLinkLine(c, data, "/monitors/"))
 	})
@@ -203,7 +206,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 		}
 		data, err := c.DeleteMonitor(in.UUID)
 		if err != nil {
-			return errorResult("Failed to delete monitor: " + err.Error())
+			return writeFailure(c, "Failed to delete monitor", err)
 		}
 		// No UI link here on purpose: the monitor no longer exists.
 		return textResult(string(data))
