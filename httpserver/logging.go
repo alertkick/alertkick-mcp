@@ -1,8 +1,10 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -71,6 +73,7 @@ func withAccessLog(next http.Handler) http.Handler {
 			return
 		}
 		start := time.Now()
+		rpc := peekRPC(r)
 		rec := &statusRecorder{ResponseWriter: w}
 		holder := &claimsHolder{}
 		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), claimsHolderKey, holder)))
@@ -93,6 +96,9 @@ func withAccessLog(next http.Handler) http.Handler {
 			entry["client_id"] = c.ClientID
 			entry["scope"] = c.Scope
 		}
+		for k, v := range rpc {
+			entry[k] = v
+		}
 		if rec.status >= 500 {
 			entry["level"] = "error"
 		} else if rec.status >= 400 {
@@ -102,6 +108,89 @@ func withAccessLog(next http.Handler) http.Handler {
 			log.Printf("access log encode: %v", err)
 		}
 	})
+}
+
+// maxRPCPeek caps how much of a POST /mcp body is buffered to read the
+// JSON-RPC method. Real messages are a few hundred bytes; a bigger body is
+// passed through untouched and logged without rpc fields.
+const maxRPCPeek = 64 << 10
+
+// rpcMessage is the part of a JSON-RPC message the access log reads. Params
+// are only looked at for the two methods below, and only for names and
+// versions: tool and prompt ARGUMENTS are never logged.
+type rpcMessage struct {
+	Method string `json:"method"`
+	Params struct {
+		Name            string `json:"name"`
+		ProtocolVersion string `json:"protocolVersion"`
+		ClientInfo      struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"clientInfo"`
+	} `json:"params"`
+}
+
+// peekRPC reads the JSON-RPC method(s) of a POST /mcp body for the access
+// log and puts the body back for the SDK. Without it the log could not tell
+// initialize, tools/list, prompts/get and notifications apart, so there was
+// no way to see where a new connector session stopped (2026-12: 37 of 37
+// connector signups made no tool call). Fields set:
+//   - rpc_method: the method, comma-joined for a batch; "response" for a
+//     client reply to a server request (no method)
+//   - initialize: client_name, client_version, protocol_version
+//   - prompts/get and tools/call: rpc_name (the prompt or tool name)
+func peekRPC(r *http.Request) map[string]any {
+	if r.Method != http.MethodPost || r.URL.Path != "/mcp" || r.Body == nil {
+		return nil
+	}
+	buf, err := io.ReadAll(io.LimitReader(r.Body, maxRPCPeek+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
+	if err != nil || len(buf) > maxRPCPeek {
+		return nil
+	}
+	var msgs []rpcMessage
+	trimmed := bytes.TrimSpace(buf)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		if json.Unmarshal(trimmed, &msgs) != nil {
+			return nil
+		}
+	} else {
+		var m rpcMessage
+		if json.Unmarshal(trimmed, &m) != nil {
+			return nil
+		}
+		msgs = []rpcMessage{m}
+	}
+	out := map[string]any{}
+	methods := make([]string, 0, len(msgs))
+	for _, m := range msgs {
+		if m.Method == "" {
+			methods = append(methods, "response")
+			continue
+		}
+		methods = append(methods, m.Method)
+		switch m.Method {
+		case "initialize":
+			out["client_name"] = capField(m.Params.ClientInfo.Name)
+			out["client_version"] = capField(m.Params.ClientInfo.Version)
+			out["protocol_version"] = capField(m.Params.ProtocolVersion)
+		case "prompts/get", "tools/call":
+			out["rpc_name"] = capField(m.Params.Name)
+		}
+	}
+	out["rpc_method"] = capField(strings.Join(methods, ","))
+	return out
+}
+
+// capField keeps client-supplied strings from bloating a log line.
+func capField(s string) string {
+	if len(s) > 100 {
+		return s[:100]
+	}
+	return s
 }
 
 // clientIP prefers the edge-supplied X-Forwarded-For (Traefik sets it; the

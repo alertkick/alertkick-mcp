@@ -3,6 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -243,5 +244,71 @@ func TestInitializeOverHTTPCarriesFirstRunInstructionsAndPrompts(t *testing.T) {
 		if _, ok := resp.Result.Capabilities[c]; !ok {
 			t.Errorf("capability %q not advertised: %v", c, resp.Result.Capabilities)
 		}
+	}
+}
+
+// The access log reads the JSON-RPC method off POST /mcp so a session's
+// steps (initialize, tools/list, prompts/get, tools/call) show in the logs,
+// and the handler must still get the whole body.
+func TestAccessLogRecordsRPCMethodAndKeepsBody(t *testing.T) {
+	var buf bytes.Buffer
+	orig := jsonLog
+	jsonLog = json.NewEncoder(&buf)
+	defer func() { jsonLog = orig }()
+
+	var seen string
+	h := withAccessLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		seen = string(b)
+	}))
+	cases := []struct {
+		body string
+		want map[string]any
+		gone []string
+	}{
+		{`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"0.1.0"}}}`,
+			map[string]any{"rpc_method": "initialize", "client_name": "claude-ai", "client_version": "0.1.0", "protocol_version": "2025-06-18"}, nil},
+		{`{"jsonrpc":"2.0","method":"notifications/initialized"}`, map[string]any{"rpc_method": "notifications/initialized"}, []string{"client_name"}},
+		{`{"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"monitor_my_website","arguments":{"url":"https://secret.example"}}}`,
+			map[string]any{"rpc_method": "prompts/get", "rpc_name": "monitor_my_website"}, []string{"arguments", "url"}},
+		{`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"quick_start_monitor","arguments":{"url":"https://secret.example"}}}`,
+			map[string]any{"rpc_method": "tools/call", "rpc_name": "quick_start_monitor"}, nil},
+		{`[{"jsonrpc":"2.0","id":4,"method":"tools/list"},{"jsonrpc":"2.0","id":9,"result":{}}]`, map[string]any{"rpc_method": "tools/list,response"}, nil},
+		{`not json`, nil, []string{"rpc_method"}},
+	}
+	for _, c := range cases {
+		buf.Reset()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/mcp", strings.NewReader(c.body)))
+		if seen != c.body {
+			t.Fatalf("handler body = %q, want %q", seen, c.body)
+		}
+		if strings.Contains(buf.String(), "secret.example") {
+			t.Fatalf("log line leaked arguments: %s", buf.String())
+		}
+		var entry map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+			t.Fatalf("access log line not JSON: %v (%q)", err, buf.String())
+		}
+		for k, v := range c.want {
+			if entry[k] != v {
+				t.Errorf("%s: %s = %v, want %v", c.body, k, entry[k], v)
+			}
+		}
+		for _, k := range c.gone {
+			if _, ok := entry[k]; ok {
+				t.Errorf("%s: unexpected field %s", c.body, k)
+			}
+		}
+	}
+
+	// A body over the peek cap reaches the handler whole and logs no rpc fields.
+	big := `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"x","arguments":{"pad":"` + strings.Repeat("a", maxRPCPeek) + `"}}}`
+	buf.Reset()
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/mcp", strings.NewReader(big)))
+	if seen != big {
+		t.Fatalf("large body truncated: got %d bytes, want %d", len(seen), len(big))
+	}
+	if strings.Contains(buf.String(), "rpc_method") {
+		t.Fatalf("oversized body should log no rpc fields: %s", buf.String())
 	}
 }
