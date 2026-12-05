@@ -89,7 +89,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_monitor",
-		Annotations: annWrite("Create monitor", false, false),
+		Annotations: annWriteExternal("Create monitor", false, false),
 		Description: "Generic monitor creator; prefer the typed tools (create_https_monitor, create_dns_monitor, create_tcp_monitor, create_domain_expiry_monitor, create_mail_monitor, create_mcp_monitor) when one fits. Types: 'http'/'api' check a URL (optionally with ssl_cert_monitoring for HTTPS certificate expiry), 'dns' checks record resolution, 'tcp' checks a port, 'domain' checks domain registration expiry, 'mail' checks a domain's email posture (MX/SPF/DMARC/DKIM/blocklists), 'mcp' watches a remote MCP server's tool list (use create_mcp_monitor for its settings). Only display_name, monitor_type and url are required (url is the hostname or domain for dns/tcp/domain/mail); sensible defaults cover the rest. Alerts route to the account's default escalation policy.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -177,7 +177,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "resume_monitor",
-		Annotations: annWrite("Resume monitor", false, true),
+		Annotations: annWriteExternal("Resume monitor", false, true),
 		Description: "Resume a paused monitor so checks and alerting start again.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in getMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {

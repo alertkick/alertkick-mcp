@@ -136,7 +136,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "complete_change",
-		Annotations: annWrite("Complete change request", false, true),
+		Annotations: annWrite("Complete change request", true, true),
 		Description: "Complete a started change. Side effect: this re-locks the change's servers (closes the maintenance window) and starts an automatic FIM verification by the SRE agent. Poll get_change to see the verification_status.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in completeChangeInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {

@@ -10,8 +10,10 @@ import (
 )
 
 // ChatGPT's plugin review wants readOnlyHint, destructiveHint and
-// openWorldHint written out as booleans on every tool, and destructiveHint
-// true only for irreversible actions.
+// openWorldHint written out as booleans on every tool, destructiveHint true
+// only for irreversible actions, and openWorldHint true where AlertKick will
+// reach out to a host the user names (findings from the portal scan,
+// 2026-12-05).
 func TestEveryToolCarriesExplicitHintsAndOnlyDeletesAreDestructive(t *testing.T) {
 	cs, ctx := firstRunSession(t)
 	for tool, err := range cs.Tools(ctx, nil) {
@@ -26,9 +28,16 @@ func TestEveryToolCarriesExplicitHintsAndOnlyDeletesAreDestructive(t *testing.T)
 				t.Errorf("%s: %s is not an explicit boolean (annotations %s)", tool.Name, k, raw)
 			}
 		}
-		isDelete := strings.HasPrefix(tool.Name, "delete_")
-		if d, _ := hints["destructiveHint"].(bool); d != isDelete {
-			t.Errorf("%s: destructiveHint=%v, want %v", tool.Name, d, isDelete)
+		wantDestructive := strings.HasPrefix(tool.Name, "delete_") || tool.Name == "complete_change"
+		if d, _ := hints["destructiveHint"].(bool); d != wantDestructive {
+			t.Errorf("%s: destructiveHint=%v, want %v", tool.Name, d, wantDestructive)
+		}
+		// Creating or resuming a monitor makes pollers probe a host the
+		// user names, so ChatGPT's scan expects openWorldHint=true there.
+		wantOpen := tool.Name == "quick_start_monitor" || tool.Name == "resume_monitor" ||
+			(strings.HasPrefix(tool.Name, "create_") && strings.HasSuffix(tool.Name, "_monitor"))
+		if o, _ := hints["openWorldHint"].(bool); o != wantOpen {
+			t.Errorf("%s: openWorldHint=%v, want %v", tool.Name, o, wantOpen)
 		}
 	}
 }
