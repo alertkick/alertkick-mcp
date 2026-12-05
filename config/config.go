@@ -30,6 +30,11 @@ type Config struct {
 	InternalAPIURL  string `json:"internal_api_url"`  // e.g. "http://api:9191"
 	TenantDomain    string `json:"tenant_domain"`     // e.g. "alertkick.com"
 	DocsURL         string `json:"docs_url"`          // advertised in protected-resource metadata
+
+	// OpenAIAppsChallenge is the domain-verification token the OpenAI
+	// plugin portal issues; served as plain text at
+	// /.well-known/openai-apps-challenge. Empty = 404.
+	OpenAIAppsChallenge string `json:"openai_apps_challenge"`
 }
 
 func DefaultConfig() *Config {
@@ -83,6 +88,10 @@ func Load(configFile string) (*Config, error) {
 	if v := os.Getenv("AKMCP_DOCS_URL"); v != "" {
 		cfg.DocsURL = v
 	}
+	if v := os.Getenv("AKMCP_OPENAI_APPS_CHALLENGE"); v != "" {
+		cfg.OpenAIAppsChallenge = v
+	}
+	cfg.OpenAIAppsChallenge = strings.TrimSpace(cfg.OpenAIAppsChallenge)
 
 	cfg.APIURL = strings.TrimRight(cfg.APIURL, "/")
 	cfg.PublicURL = strings.TrimRight(cfg.PublicURL, "/")

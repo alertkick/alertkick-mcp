@@ -17,8 +17,8 @@ import (
 const readOnlyMessage = "This AlertKick connection is read-only, so it can't make changes. Reconnect AlertKick with write access (remove the connector and add it again, approving write access; for the local binary, use an API key whose user can make changes). Read tools such as list_monitors and list_alerts still work."
 
 // writeFailure is the error path for state-changing tools. It turns the
-// api answers a person can act on into sentences (plan limit 402 with its
-// upgrade link, read-only / permission 401/403) and keeps the raw error
+// api answers a person can act on into sentences (plan limit 402 with a
+// link to the plan details, read-only / permission 401/403) and keeps the raw error
 // text for everything else.
 func writeFailure(c *client.Client, action string, err error) (*mcp.CallToolResult, any, error) {
 	if msg, ok := planLimitGenericMessage(c, err); ok {
@@ -73,17 +73,11 @@ func planLimitGenericMessage(c *client.Client, err error) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	upgrade := pl.UpgradeURL
-	switch {
-	case upgrade == "":
-		upgrade = c.PublicUIBaseURL() + "/admin/plans"
-	case strings.HasPrefix(upgrade, "/"):
-		upgrade = c.PublicUIBaseURL() + upgrade
-	}
+	plans := c.PricingURL()
 	resource := "items of this kind"
 	switch pl.Error {
 	case "subscription_required":
-		return "This workspace has not chosen a plan yet, so nothing can be created. Pick a plan (the trial is free for 30 days): " + upgrade, true
+		return "This workspace has not chosen a plan yet, so nothing can be created. A workspace admin can choose one in AlertKick. Plan details: " + plans, true
 	case "monitor_limit_reached":
 		resource = "monitors"
 	case "alert_service_limit_reached":
@@ -94,11 +88,9 @@ func planLimitGenericMessage(c *client.Client, err error) (string, bool) {
 		resource = "servers"
 	}
 	if pl.Usage != nil && !pl.Usage.Unlimited {
-		return fmt.Sprintf("Not created: the workspace's current plan allows %d %s and %d are in use. Upgrade to add more: %s", pl.Usage.Limit, resource, pl.Usage.Current, upgrade), true
+		return fmt.Sprintf("Not created: the workspace's current plan allows %d %s and %d are in use. Plan details: %s", pl.Usage.Limit, resource, pl.Usage.Current, plans), true
 	}
-	msg := strings.TrimSpace(pl.Message)
-	if msg == "" {
-		msg = "the workspace's plan limit is reached."
-	}
-	return "Not created: " + msg + " Upgrade: " + upgrade, true
+	// The api's own message ("Please upgrade to add more.") is not passed
+	// through: tool output must not promote upgrades.
+	return "Not created: the workspace's plan limit for " + resource + " is reached. Plan details: " + plans, true
 }

@@ -622,3 +622,28 @@ func (c *Client) VerifyChange(uuid string) (json.RawMessage, error) {
 func (c *Client) PublicUIBaseURL() string {
 	return strings.TrimSuffix(c.PublicBaseURL(), "/api/v1")
 }
+
+// PricingURL is the public, informational plans page on the marketing site
+// (https://alertkick.com/pricing/), derived from the workspace host by
+// dropping its first label. Plan-limit messages link here rather than to
+// the in-app plan picker: assistant directories (ChatGPT) do not allow
+// tools to link to a page that starts an upgrade.
+func (c *Client) PricingURL() string {
+	u, err := url.Parse(c.PublicUIBaseURL())
+	if err != nil || u.Host == "" {
+		return "https://alertkick.com/pricing/"
+	}
+	host := u.Host
+	if i := strings.Index(host, "."); i > 0 && strings.Count(host, ".") >= 2 {
+		host = host[i+1:]
+	}
+	return "https://" + host + "/pricing/"
+}
+
+// ReportActivity tells the api about a connector milestone for the signup
+// funnel: "discover" (the client fetched the server description) or
+// "tool_call" (the first tool ran). The api stamps only the first of each
+// per workspace, so repeats are harmless.
+func (c *Client) ReportActivity(event string) error {
+	return c.doJSON("POST", "/mcp/activity", map[string]string{"event": event}, nil)
+}

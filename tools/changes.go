@@ -100,7 +100,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "approve_change",
-		Annotations: annWrite("Approve change request", true, true),
+		Annotations: annWrite("Approve change request", false, true),
 		Description: "Approve a requested change, moving it to \"approved\" status so it can be started.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in approveChangeInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -118,7 +118,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "start_change",
-		Annotations: annWrite("Start change request", true, true),
+		Annotations: annWrite("Start change request", false, true),
 		Description: "Start an approved change. Side effect: this opens a maintenance window (SSH unlock) on the change's servers until the change's window end time.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in startChangeInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -136,7 +136,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "complete_change",
-		Annotations: annWrite("Complete change request", true, true),
+		Annotations: annWrite("Complete change request", false, true),
 		Description: "Complete a started change. Side effect: this re-locks the change's servers (closes the maintenance window) and starts an automatic FIM verification by the SRE agent. Poll get_change to see the verification_status.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in completeChangeInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -154,7 +154,7 @@ func RegisterChangeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "verify_change",
-		Annotations: annWrite("Verify change request", true, true),
+		Annotations: annWrite("Verify change request", false, true),
 		Description: "Re-run the FIM verification for a completed change. Returns the verification result including per-host changed-file lists.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in verifyChangeInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
