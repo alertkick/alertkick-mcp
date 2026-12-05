@@ -219,7 +219,7 @@ func TestNoBaselineAcceptToolAndMCPAnnotations(t *testing.T) {
 	}
 	a := found.Annotations
 	if a == nil || a.Title == "" || a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint ||
-		a.IdempotentHint || (a.OpenWorldHint != nil && *a.OpenWorldHint) {
+		a.IdempotentHint || a.OpenWorldHint == nil || !*a.OpenWorldHint {
 		t.Errorf("create_mcp_monitor annotations = %+v", a)
 	}
 	if !strings.Contains(found.Description, "cannot be done over MCP") {

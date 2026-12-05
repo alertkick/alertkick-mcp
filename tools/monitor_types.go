@@ -81,7 +81,7 @@ type createTCPMonitorInput struct {
 func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_https_monitor",
-		Annotations: annWrite("Create HTTPS/uptime monitor", false, false),
+		Annotations: annWriteExternal("Create HTTPS/uptime monitor", false, false),
 		Description: "Create an uptime monitor for a website or API endpoint. Checks the URL on an interval from AlertKick's poller locations and alerts on failures; for https URLs it also monitors the TLS certificate and alerts before it expires. Alerts route to the account's default escalation policy.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createHTTPSMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -128,7 +128,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_dns_monitor",
-		Annotations: annWrite("Create DNS monitor", false, false),
+		Annotations: annWriteExternal("Create DNS monitor", false, false),
 		Description: "Create a DNS monitor that resolves a record on an interval and alerts on resolution failure — or, when expected_value is set, whenever the answer no longer matches it (hijack/misconfiguration detection). Answer changes are tracked per poller location either way.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createDNSMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -166,7 +166,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_domain_expiry_monitor",
-		Annotations: annWrite("Create domain-expiry monitor", false, false),
+		Annotations: annWriteExternal("Create domain-expiry monitor", false, false),
 		Description: "Create a domain registration expiry monitor. AlertKick checks the domain's RDAP record daily and alerts ahead of the expiry date; it also surfaces registrar, transfer-lock status, nameservers and mail posture (MX/SPF/DMARC), and alerts if the transfer lock is removed.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createDomainExpiryMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -199,7 +199,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_tcp_monitor",
-		Annotations: annWrite("Create TCP port monitor", false, false),
+		Annotations: annWriteExternal("Create TCP port monitor", false, false),
 		Description: "Create a TCP monitor that opens a connection to host:port on an interval and alerts when the port stops accepting connections (databases, mail servers, game servers, anything not speaking HTTP).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createTCPMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -233,7 +233,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_mail_monitor",
-		Annotations: annWrite("Create mail posture monitor", false, false),
+		Annotations: annWriteExternal("Create mail posture monitor", false, false),
 		Description: "Create an email deliverability monitor for a domain. Every check resolves MX, SPF (with the 10-lookup budget), DMARC, DKIM on common selectors, MTA-STS and TLS-RPT, and queries Spamhaus, SpamCop, Barracuda, PSBL and UCEPROTECT for every mail server address plus the Spamhaus DBL for the domain. Alerts on missing SPF or DMARC, +all, SPF PermError, a blocklist listing, or a DMARC policy weaker than require_dmarc_policy; emits events when SPF or DMARC records change or a listing appears/clears.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in createMailMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -275,7 +275,7 @@ func RegisterMonitorTypeTools(s *mcp.Server, c *client.Client) {
 	// session), because an agent must not be able to approve the tool
 	// changes that would steer it. The API refuses it for API keys and MCP
 	// callers too. Do not add an accept/approve baseline tool here.
-	mcpAnn := annWrite("Create MCP server monitor", false, false)
+	mcpAnn := annWriteExternal("Create MCP server monitor", false, false)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_mcp_monitor",
 		Annotations: mcpAnn,

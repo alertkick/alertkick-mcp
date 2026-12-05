@@ -69,7 +69,7 @@ type quickStartItem struct {
 func RegisterQuickStartTools(s *mcp.Server, c *client.Client) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "quick_start_monitor",
-		Annotations: annWrite("Quick start: monitor a website, its SSL certificate and domain", false, true),
+		Annotations: annWriteExternal("Quick start: monitor a website, its SSL certificate and domain", false, true),
 		Description: "START HERE for a new AlertKick user, and the first tool to call when the workspace has no monitors yet: ask the user for their website URL and pass it here. One call sets up three things: an uptime monitor for the site (checked every 5 minutes, alerting after 3 consecutive failures), TLS/SSL certificate expiry alerts 14 days ahead (https sites), and a domain-registration expiry monitor for the registrable domain (alerting 30 days ahead). Anything that already exists is returned instead of duplicated, so it is safe to call again. Waits briefly for the first check and returns the response time, SSL days left and domain expiry date when available, who alert emails go to, and links to view everything in AlertKick. Use create_https_monitor or create_domain_expiry_monitor instead only when the user wants custom settings.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in quickStartMonitorInput) (*mcp.CallToolResult, any, error) {
 		target, err := normaliseSiteURL(in.URL)

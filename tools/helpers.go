@@ -89,7 +89,8 @@ func annReadOnly(title string) *mcp.ToolAnnotations {
 }
 
 // annWrite builds the annotation block for state-changing tools.
-// destructive=true is only for irreversible changes (deletes). Additive
+// destructive=true is only for irreversible changes (deletes, completing a
+// change request). Additive
 // creates and reversible state changes (pause/resume, acknowledge/resolve,
 // enable/disable, change-request steps) are false: ChatGPT's directory
 // review rejects destructiveHint on actions the user can undo.
@@ -102,6 +103,16 @@ func annWrite(title string, destructive, idempotent bool) *mcp.ToolAnnotations {
 		IdempotentHint:  idempotent,
 		OpenWorldHint:   &f,
 	}
+}
+
+// annWriteExternal is annWrite for tools whose effect reaches outside the
+// workspace: creating or resuming a monitor makes AlertKick's pollers probe
+// a host the user names (openWorldHint=true, per ChatGPT's tool scan).
+func annWriteExternal(title string, destructive, idempotent bool) *mcp.ToolAnnotations {
+	a := annWrite(title, destructive, idempotent)
+	t := true
+	a.OpenWorldHint = &t
+	return a
 }
 
 // uiLinkLine builds a "view it in AlertKick" suffix for create-tool
