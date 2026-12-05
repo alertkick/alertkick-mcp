@@ -28,12 +28,52 @@ func promptText(description, text string) *mcp.GetPromptResult {
 	}
 }
 
+// StartHerePrompt is the one-click first step. prompts/list returns it
+// first (see startHereFirst); the SDK otherwise lists prompts by name.
+const StartHerePrompt = "start_here"
+
+// startHereText is what the start_here prompt puts in the chat.
+const startHereText = "Help me get started with AlertKick. Ask me for my website's address, then call quick_start_monitor with it straight away. Afterwards tell me in plain words what is now being monitored, how many days are left on the SSL certificate, when the domain expires, and which email address gets the alerts."
+
+// startHereFirst is a receiving middleware that moves start_here to the
+// top of prompts/list. Clients show prompts in the order they arrive, and
+// the go-sdk sorts them by name, which would bury start_here.
+func startHereFirst(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if err != nil || method != "prompts/list" {
+			return res, err
+		}
+		if lp, ok := res.(*mcp.ListPromptsResult); ok && lp != nil {
+			for i, p := range lp.Prompts {
+				if p != nil && p.Name == StartHerePrompt && i > 0 {
+					rest := append([]*mcp.Prompt{}, lp.Prompts[:i]...)
+					rest = append(rest, lp.Prompts[i+1:]...)
+					lp.Prompts = append([]*mcp.Prompt{p}, rest...)
+					break
+				}
+			}
+		}
+		return res, err
+	}
+}
+
 // RegisterPrompts registers the first-run prompts.
 func RegisterPrompts(s *mcp.Server) {
+	s.AddReceivingMiddleware(startHereFirst)
+
+	s.AddPrompt(&mcp.Prompt{
+		Name:        StartHerePrompt,
+		Title:       "Start here: monitor my website",
+		Description: "Start here. AlertKick asks for your website, then sets up uptime, SSL certificate and domain-expiry monitoring with alert emails in one step.",
+	}, func(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		return promptText("First step: set up monitoring for your website", startHereText), nil
+	})
+
 	s.AddPrompt(&mcp.Prompt{
 		Name:        "monitor_my_website",
 		Title:       "Monitor my website",
-		Description: "Start here: watch your website, its SSL certificate and its domain expiry, and get alert emails when something breaks.",
+		Description: "Watch a website you name, its SSL certificate and its domain expiry, and get alert emails when something breaks.",
 		Arguments: []*mcp.PromptArgument{{
 			Name:        "url",
 			Title:       "Website address",

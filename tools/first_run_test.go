@@ -155,3 +155,52 @@ func TestMonitorListIsEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestInstructionsOpenWithTheOneLineFirstStep(t *testing.T) {
+	cs, _ := firstRunSession(t)
+	got := cs.InitializeResult().Instructions
+	first := strings.SplitN(got, "\n", 2)[0]
+	if first != "FIRST STEP: ask the user for their website's URL, then call quick_start_monitor with it." {
+		t.Errorf("instructions must open with the one-line first step, got %q", first)
+	}
+}
+
+func TestStartHerePromptIsListedFirstAndNeedsNoArguments(t *testing.T) {
+	cs, ctx := firstRunSession(t)
+	lp, err := cs.ListPrompts(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lp.Prompts) != 4 {
+		t.Fatalf("want 4 prompts, got %d", len(lp.Prompts))
+	}
+	p := lp.Prompts[0]
+	if p.Name != StartHerePrompt {
+		var names []string
+		for _, q := range lp.Prompts {
+			names = append(names, q.Name)
+		}
+		t.Fatalf("start_here must be first, order = %v", names)
+	}
+	if len(p.Arguments) != 0 {
+		t.Errorf("start_here must be one click, has arguments %+v", p.Arguments)
+	}
+	if !strings.HasPrefix(p.Description, "Start here.") || !strings.HasPrefix(p.Title, "Start here") {
+		t.Errorf("start_here title/description = %q / %q", p.Title, p.Description)
+	}
+	for _, q := range lp.Prompts[1:] {
+		if strings.Contains(strings.ToLower(q.Description), "start here") {
+			t.Errorf("only start_here may say start here; %s does", q.Name)
+		}
+	}
+	res, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: StartHerePrompt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt := res.Messages[0].Content.(*mcp.TextContent).Text
+	for _, want := range []string{"Ask me for my website's address", "quick_start_monitor", "SSL certificate", "email address gets the alerts"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("start_here text lacks %q: %s", want, txt)
+		}
+	}
+}
