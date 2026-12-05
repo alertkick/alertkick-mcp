@@ -81,15 +81,18 @@ func requireWrite(c *client.Client) (*mcp.CallToolResult, any, error) {
 func annReadOnly(title string) *mcp.ToolAnnotations {
 	f := false
 	return &mcp.ToolAnnotations{
-		Title:         title,
-		ReadOnlyHint:  true,
-		OpenWorldHint: &f,
+		Title:           title,
+		ReadOnlyHint:    true,
+		DestructiveHint: &f,
+		OpenWorldHint:   &f,
 	}
 }
 
 // annWrite builds the annotation block for state-changing tools.
-// destructive=false marks purely additive creates; everything that
-// modifies or deletes existing state sets it true.
+// destructive=true is only for irreversible changes (deletes). Additive
+// creates and reversible state changes (pause/resume, acknowledge/resolve,
+// enable/disable, change-request steps) are false: ChatGPT's directory
+// review rejects destructiveHint on actions the user can undo.
 func annWrite(title string, destructive, idempotent bool) *mcp.ToolAnnotations {
 	f := false
 	d := destructive

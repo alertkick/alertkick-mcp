@@ -107,7 +107,7 @@ Or ping by slug with the account API key (also creates the heartbeat if missing)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "enable_heartbeat",
-		Annotations: annWrite("Enable heartbeat", true, true),
+		Annotations: annWrite("Enable heartbeat", false, true),
 		Description: "Enable a disabled heartbeat so missed pings alert again.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in getHeartbeatInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -125,7 +125,7 @@ Or ping by slug with the account API key (also creates the heartbeat if missing)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "disable_heartbeat",
-		Annotations: annWrite("Disable heartbeat", true, true),
+		Annotations: annWrite("Disable heartbeat", false, true),
 		Description: "Disable a heartbeat so missed pings stop alerting (e.g. while the job is intentionally stopped).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in getHeartbeatInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {

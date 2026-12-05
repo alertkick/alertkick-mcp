@@ -56,7 +56,7 @@ func RegisterAlertTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "acknowledge_alert",
-		Annotations: annWrite("Acknowledge alerts", true, true),
+		Annotations: annWrite("Acknowledge alerts", false, true),
 		Description: "Acknowledge an open alert. This signals that someone is aware of and working on the issue.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in acknowledgeAlertInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -74,7 +74,7 @@ func RegisterAlertTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "resolve_alert",
-		Annotations: annWrite("Resolve alerts", true, true),
+		Annotations: annWrite("Resolve alerts", false, true),
 		Description: "Resolve an alert, marking the issue as fixed. The alert will re-open if the check fails again.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in resolveAlertInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {

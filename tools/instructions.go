@@ -28,7 +28,7 @@ Tools:
 - Servers: add_server returns a one-line agent install command (trial and paid plans).
 - Security events and change management: list_security_events, create_change and its approve/start/complete steps.
 
-Read tools always work. Tools that change anything need a connection with write access; if a tool reports the connection is read-only, tell the user to reconnect AlertKick and approve write access. If a create reports a plan limit, pass on the upgrade link it gives rather than retrying.`
+Read tools always work. Tools that change anything need a connection with write access; if a tool reports the connection is read-only, tell the user to reconnect AlertKick and approve write access. If a create reports a plan limit, tell the user what the limit is and pass on the plan details link it gives rather than retrying.`
 
 // emptyWorkspaceNudge is appended to an empty list_monitors result. Tool
 // output is what a model weighs most heavily mid-conversation, so this is

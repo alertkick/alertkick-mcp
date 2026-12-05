@@ -41,7 +41,7 @@ func RegisterServerTools(s *mcp.Server, c *client.Client) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_server",
 		Annotations: annWrite("Add server", false, false),
-		Description: "Register a Linux server for agent-based monitoring (CPU, memory, disk, load, processes, Docker containers, SSH logins, eBPF security detections, file integrity) and return the one-line install command to run on it. " + serverPlanNote + " On a plan without a free seat this tool returns an upgrade link instead of creating anything. The server shows as 'nocheckin' until the agent installs and reports in; use get_server_install_command to fetch the command again later (the link inside it expires after 24 hours).",
+		Description: "Register a Linux server for agent-based monitoring (CPU, memory, disk, load, processes, Docker containers, SSH logins, eBPF security detections, file integrity) and return the one-line install command to run on it. " + serverPlanNote + " On a plan without a free seat this tool explains the plan limit instead of creating anything. The server shows as 'nocheckin' until the agent installs and reports in; use get_server_install_command to fetch the command again later (the link inside it expires after 24 hours).",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in addServerInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
 			return res, out, gerr
@@ -163,7 +163,7 @@ func trialNote(c *client.Client) string {
 	}
 	switch usage.Plan.ID {
 	case "trial":
-		return fmt.Sprintf("\n\nNote: this workspace is on the 30-day trial. Adding servers needs a paid plan once the trial ends; existing servers are kept. Plans: %s/admin/plans", c.PublicUIBaseURL())
+		return fmt.Sprintf("\n\nNote: this workspace is on the 30-day trial. Once the trial ends, adding servers depends on the workspace's plan; existing servers are kept. Plan details: %s", c.PricingURL())
 	case "free", "":
 		return ""
 	}
@@ -174,24 +174,21 @@ func trialNote(c *client.Client) string {
 }
 
 // planLimitMessage turns a plan-limit 402 into a sentence that says what
-// the plan allows and where to upgrade, instead of the raw JSON. ok is
+// the plan allows and where the plan details are, instead of the raw JSON. ok is
 // false for any other error so the caller keeps its generic wording.
 func planLimitMessage(c *client.Client, err error, resource string) (string, bool) {
 	pl, ok := client.AsPlanLimit(err)
 	if !ok {
 		return "", false
 	}
-	upgrade := pl.UpgradeURL
-	if upgrade == "" || strings.HasPrefix(upgrade, "/") {
-		upgrade = c.PublicUIBaseURL() + "/admin/plans"
-	}
+	plans := c.PricingURL()
 	switch {
 	case pl.Error == "subscription_required":
-		return "This workspace has not chosen a plan yet, so nothing can be created. Pick a plan (the trial is free for 30 days): " + upgrade, true
+		return "This workspace has not chosen a plan yet, so nothing can be created. A workspace admin can choose one in AlertKick. Plan details: " + plans, true
 	case pl.Usage != nil && pl.Usage.Limit == 0 && !pl.Usage.Unlimited:
-		return fmt.Sprintf("Not created: the workspace's current plan includes no %s. %s Upgrade: %s", resource, serverPlanNote, upgrade), true
+		return fmt.Sprintf("Not created: the workspace's current plan includes no %s. %s Plan details: %s", resource, serverPlanNote, plans), true
 	case pl.Usage != nil:
-		return fmt.Sprintf("Not created: the plan's %s limit is reached (%d of %d in use). Upgrade for more: %s", resource, pl.Usage.Current, pl.Usage.Limit, upgrade), true
+		return fmt.Sprintf("Not created: the plan's %s limit is reached (%d of %d in use). Plan details: %s", resource, pl.Usage.Current, pl.Usage.Limit, plans), true
 	}
-	return fmt.Sprintf("Not created: %s Upgrade: %s", pl.Message, upgrade), true
+	return fmt.Sprintf("Not created: the workspace's plan limit for %s is reached. Plan details: %s", resource, plans), true
 }

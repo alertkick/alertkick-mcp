@@ -51,6 +51,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/mcp/server-card", s.serverCard)
 	mux.HandleFunc("/.well-known/oauth-protected-resource", s.protectedResourceMetadata)
 	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp", s.protectedResourceMetadata)
+	mux.HandleFunc("/.well-known/openai-apps-challenge", s.openAIAppsChallenge)
 	mux.HandleFunc("/healthz", s.health)
 	mux.HandleFunc("/livez", s.health)
 	mux.HandleFunc("/readyz", s.health)
@@ -253,4 +254,17 @@ func (s *Server) streamableHandler() http.Handler {
 	}, &mcp.StreamableHTTPOptions{
 		Stateless: true,
 	})
+}
+
+// openAIAppsChallenge serves the OpenAI plugin portal's domain-verification
+// token: the bare token as text/plain, nothing else (the portal rejects
+// JSON or lists). 404 until AKMCP_OPENAI_APPS_CHALLENGE is set.
+func (s *Server) openAIAppsChallenge(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.OpenAIAppsChallenge == "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(s.cfg.OpenAIAppsChallenge))
 }

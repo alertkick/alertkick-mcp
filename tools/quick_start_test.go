@@ -404,7 +404,7 @@ func planLimitBody(code string) map[string]any {
 	}
 }
 
-func TestQuickStartPlanLimit402ShowsUpgradeURL(t *testing.T) {
+func TestQuickStartPlanLimit402LinksPlanDetails(t *testing.T) {
 	for _, code := range []string{"alert_service_limit_reached", "monitor_limit_reached"} {
 		t.Run(code, func(t *testing.T) {
 			f := newFakeQuickStartAPI(t)
@@ -414,7 +414,7 @@ func TestQuickStartPlanLimit402ShowsUpgradeURL(t *testing.T) {
 			if !res.IsError {
 				t.Fatalf("expected tool error, got %q", got)
 			}
-			wantAll(t, got, "Not created", "allows 3", "https://acme.alertkick.com/admin/plans")
+			wantAll(t, got, "Not created", "allows 3", "https://alertkick.test/pricing/")
 			if strings.Contains(got, "API returned status 402") {
 				t.Errorf("raw 402 leaked: %q", got)
 			}
@@ -436,7 +436,7 @@ func TestQuickStartDomainPlanLimitKeepsUptimeMonitor(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("uptime monitor was created; the call should succeed with a note: %q", got)
 	}
-	wantAll(t, got, "Website uptime: example.com (id new1), created", "Domain expiry for example.com: not created", "https://acme.alertkick.com/admin/plans")
+	wantAll(t, got, "Website uptime: example.com (id new1), created", "Domain expiry for example.com: not created", "https://alertkick.test/pricing/")
 }
 
 func TestQuickStartRejectsBadURLBeforeCallingAPI(t *testing.T) {

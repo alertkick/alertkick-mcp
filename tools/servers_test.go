@@ -72,7 +72,7 @@ func TestAddServerOnFreePlanExplainsEntitlement(t *testing.T) {
 		t.Fatalf("expected tool error, got %q", resultText(res))
 	}
 	got := resultText(res)
-	for _, want := range []string{"30-day trial", "Free plan has no server seats", "https://acme.alertkick.test/admin/plans"} {
+	for _, want := range []string{"30-day trial", "Free plan has no server seats", "https://alertkick.test/pricing/"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("message %q lacks %q", got, want)
 		}

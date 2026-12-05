@@ -159,7 +159,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "pause_monitor",
-		Annotations: annWrite("Pause monitor", true, true),
+		Annotations: annWrite("Pause monitor", false, true),
 		Description: "Pause a monitor: checks stop and no alerts fire until it is resumed.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in getMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
@@ -177,7 +177,7 @@ func RegisterMonitorTools(s *mcp.Server, c *client.Client) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "resume_monitor",
-		Annotations: annWrite("Resume monitor", true, true),
+		Annotations: annWrite("Resume monitor", false, true),
 		Description: "Resume a paused monitor so checks and alerting start again.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in getMonitorInput) (*mcp.CallToolResult, any, error) {
 		if res, out, gerr := requireWrite(c); res != nil {
