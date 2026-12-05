@@ -213,19 +213,24 @@ func clientIP(r *http.Request) string {
 }
 
 // toolCallLogger is an MCP receiving middleware that records every
-// tools/call with its outcome. Arguments are deliberately NOT logged: they
+// tools/call ("tool_call") and prompts/get ("prompt_get") with its
+// outcome. Arguments are deliberately NOT logged: they
 // can carry customer monitor URLs, hostnames and free-text.
 func toolCallLogger(claims *AccessClaims) mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-			if method != "tools/call" {
+			if method != "tools/call" && method != "prompts/get" {
 				return next(ctx, method, req)
 			}
 			start := time.Now()
 			res, err := next(ctx, method, req)
 
+			msg := "tool_call"
+			if method == "prompts/get" {
+				msg = "prompt_get"
+			}
 			entry := map[string]any{
-				"msg":          "tool_call",
+				"msg":          msg,
 				"level":        "info",
 				"time":         start.UTC().Format(time.RFC3339),
 				"process_time": float64(time.Since(start).Microseconds()) / 1000.0, // ms
@@ -235,6 +240,9 @@ func toolCallLogger(claims *AccessClaims) mcp.Middleware {
 			}
 			if ctr, ok := req.(*mcp.CallToolRequest); ok && ctr.Params != nil {
 				entry["tool"] = ctr.Params.Name
+			}
+			if gpr, ok := req.(*mcp.GetPromptRequest); ok && gpr.Params != nil {
+				entry["prompt"] = gpr.Params.Name
 			}
 			switch {
 			case err != nil:

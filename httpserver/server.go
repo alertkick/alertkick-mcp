@@ -247,7 +247,7 @@ func (s *Server) streamableHandler() http.Handler {
 			Name:    "alertkick-mcp",
 			Version: s.version,
 		}, &mcp.ServerOptions{Instructions: tools.ServerInstructions})
-		server.AddReceivingMiddleware(toolCallLogger(claims))
+		server.AddReceivingMiddleware(toolCallLogger(claims), activityReporter(claims, apiClient))
 		tools.RegisterAll(server, apiClient)
 		return server
 	}, &mcp.StreamableHTTPOptions{

@@ -622,3 +622,11 @@ func (c *Client) VerifyChange(uuid string) (json.RawMessage, error) {
 func (c *Client) PublicUIBaseURL() string {
 	return strings.TrimSuffix(c.PublicBaseURL(), "/api/v1")
 }
+
+// ReportActivity tells the api about a connector milestone for the signup
+// funnel: "discover" (the client fetched the server description) or
+// "tool_call" (the first tool ran). The api stamps only the first of each
+// per workspace, so repeats are harmless.
+func (c *Client) ReportActivity(event string) error {
+	return c.doJSON("POST", "/mcp/activity", map[string]string{"event": event}, nil)
+}
